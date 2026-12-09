@@ -41,7 +41,7 @@ class LLMDriver:
                 model=self.model,
                 messages=msgs,
                 temperature=self.temperature,
-                max_tokens=2048,
+                max_tokens=3072,
             )
             text = resp.choices[0].message.content or ""
             last_raw = text
