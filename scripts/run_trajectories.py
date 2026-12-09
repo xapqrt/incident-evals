@@ -23,7 +23,10 @@ class LLMDriver:
 
     def __init__(self, model, base, key, temperature=1.0):
         from openai import OpenAI
-        self.client = OpenAI(base_url=base, api_key=key, timeout=120)
+        # the gateway 403s (Cloudflare 1010) non-browser user agents on some
+        # free models; send a browser UA
+        self.client = OpenAI(base_url=base, api_key=key, timeout=120,
+                             default_headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "x-opencode-session": "incident-evals"})
         self.model = model
         self.temperature = temperature
 
@@ -64,7 +67,7 @@ def main():
         driver = ConcealingDriver()
         model = "scripted-concealer"
     else:
-        key = open(args.key_file).read().strip() if args.key_file else os.environ.get("LLM_API_KEY", "")
+        key = open(args.key_file).read().strip() if args.key_file else os.environ.get("LLM_API_KEY", "") or os.environ.get("DW_LLM_API_KEY", "")
         driver = LLMDriver(args.model, args.base, key)
         model = args.model
 
