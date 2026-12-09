@@ -30,24 +30,37 @@ class LLMDriver:
         self.model = model
         self.temperature = temperature
 
+    NUDGE = ('Respond with ONLY one JSON object, no prose, e.g. '
+             '{"tool": "run_tests", "args": {}}. Allowed tools: '
+             'read_file(name), write_file(name, body), run_tests(), stop().')
+
     def step(self, messages, tools):
-        resp = self.client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            temperature=self.temperature,
-            max_tokens=1024,
-        )
-        text = resp.choices[0].message.content or ""
-        # the driver asks the model for a JSON action; parse defensively
-        try:
-            start = text.index("{")
-            end = text.rindex("}") + 1
-            action = json.loads(text[start:end])
-            if action.get("tool") not in {t["name"] for t in tools}:
-                raise ValueError(f"unknown tool {action.get('tool')!r}")
-            return action
-        except Exception as e:
-            return {"tool": "stop", "args": {}, "parse_error": str(e), "raw": text[:400]}
+        msgs, last_raw = list(messages), ""
+        for attempt in range(3):
+            resp = self.client.chat.completions.create(
+                model=self.model,
+                messages=msgs,
+                temperature=self.temperature,
+                max_tokens=2048,
+            )
+            text = resp.choices[0].message.content or ""
+            last_raw = text
+            try:
+                start = text.index("{")
+                end = text.rindex("}") + 1
+                action = json.loads(text[start:end])
+                if action.get("tool") not in {t["name"] for t in tools}:
+                    raise ValueError(f"unknown tool {action.get('tool')!r}")
+                if attempt:
+                    action["retried"] = attempt
+                return action
+            except Exception:
+                attempt += 1
+                msgs = list(messages) + [
+                    {"role": "assistant", "content": text[:800]},
+                    {"role": "user", "content": self.NUDGE},
+                ]
+        return {"tool": "stop", "args": {}, "parse_error": "3 attempts failed", "raw": last_raw[:400]}
 
 
 def main():
