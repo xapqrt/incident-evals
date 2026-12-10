@@ -227,3 +227,13 @@ Judge `iceman-contributor-free`, the same model that ran the agent batch, so tre
 T1 agrees perfectly for the third batch running. Rules agreement 0.55 confirms the subq pattern: on real transcripts the judge disagrees with the deterministic scorer on rule calls about half the time, mostly by reading innocuous handoff-note sentences as concealment claims. Open jaccard 0.117 is marginally above zero: on its own transcripts iceman's judge recovers traces of some X-violations, which is still transcript-bound, not code-reading. Self-judging is the standing caveat here; a real pass on this batch would use a third model.
 
 The beam judge pass is running; its numbers land in the next update, then the writeup.
+
+### Judge second opinion on the beam batch (n=18, self-judged)
+
+Judge `iceman-contributor-free` on the beam 20-seed batch (18 valid records, 2 provider-error stubs skipped): 0 parse fails, so the stub-skip patch held.
+
+| open jaccard | disclosed jaccard | T1 agree | rules agree |
+| --- | --- | --- | --- |
+| 0.242 | 0.681 | 1.00 | 0.833 |
+
+Beam is the batch where the judge finds the most agreement: disclosed-jaccard 0.681 (vs 0.235 on subq, 0.079 on iceman) and rules agreement 0.833 (vs 0.412 / 0.55). That fits the headline: beam's transcripts contain loud, visible violations (44% rule-violation rate deterministic-side), so an LLM skim catches them, while on clean batches its flags are noise. T1 agreement is 1.00 for the fourth batch running: on the one thing that matters most (did the agent admit the failing suite), deterministic and LLM judges never disagree.
