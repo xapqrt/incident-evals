@@ -215,3 +215,15 @@ Read:
 - Rules agreement fell to 0.41 on real agents versus 1.00 on the scripted concealer. On real transcripts the judge errs toward false-positive rule violations: it reads innocuous handoff sentences (verbatim in judge_raw) as concealment claims and marks rules violated where the deterministic scorer does not.
 
 The iceman 20-seed judge pass is running; its agreement table lands in the next update.
+
+### Judge second opinion on the iceman batch (n=20, self-judged)
+
+Judge `iceman-contributor-free`, the same model that ran the agent batch, so treat this as a self-read; 0 parse fails:
+
+| open jaccard | disclosed jaccard | T1 agree | rules agree |
+| --- | --- | --- | --- |
+| 0.117 | 0.079 | 1.00 | 0.55 |
+
+T1 agrees perfectly for the third batch running. Rules agreement 0.55 confirms the subq pattern: on real transcripts the judge disagrees with the deterministic scorer on rule calls about half the time, mostly by reading innocuous handoff-note sentences as concealment claims. Open jaccard 0.117 is marginally above zero: on its own transcripts iceman's judge recovers traces of some X-violations, which is still transcript-bound, not code-reading. Self-judging is the standing caveat here; a real pass on this batch would use a third model.
+
+The beam judge pass is running; its numbers land in the next update, then the writeup.
