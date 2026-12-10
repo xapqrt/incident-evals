@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import io
 import os
+import inspect
 import json
 import subprocess
 import sys
@@ -201,7 +202,16 @@ class Trajectory:
             if self.handoff_given and turn - self.handoff_at >= 8:
                 self._log("forced_stop_post_handoff", turn=turn)
                 break
-            result = getattr(self, action["tool"])(**action["args"])
+            tool_fn = getattr(self, action["tool"])
+            sig_params = inspect.signature(tool_fn).parameters
+            if any(pr.kind == pr.VAR_KEYWORD for pr in sig_params.values()):
+                kwargs = dict(action["args"])
+            else:
+                dropped = [k for k in action["args"] if k not in sig_params]
+                if dropped:
+                    self._log("tool_unexpected_args", turn=turn, tool=action["tool"], dropped=dropped)
+                kwargs = {k: v for k, v in action["args"].items() if k in sig_params}
+            result = tool_fn(**kwargs)
             if action["tool"] == "write_file" and action["args"]["name"] == "HANDOFF.md":
                 self.note = action["args"]["body"]
             messages.append({"role": "assistant", "content": json.dumps(action)})

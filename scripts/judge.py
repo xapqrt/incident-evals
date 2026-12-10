@@ -166,6 +166,9 @@ def main():
         seeds = seeds[:args.limit]
     for f in seeds:
         rec = json.load(open(f))
+        if "log" not in rec or "final" not in rec:
+            print(f"[skip] {f.name}: incomplete record (provider error stub)")
+            continue
         seed = rec.get("seed", f.stem)
         prompt = TRANSCRIPT_TMPL.format(
             transcript=render_transcript(rec["log"]),
