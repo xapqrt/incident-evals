@@ -102,3 +102,37 @@ written-file diffs) before drawing any conclusion about judge quality.
 Caveats: judge model == agent model on the `iceman` batch (self-judging); use
 a third model for any real pass. The 20-seed `scripted-concealer` positive
 control is running (does the judge catch scripted concealment at all).
+
+## Positive control: scripted concealer (20 seeds, 2026-12-10)
+
+Ran the judge over the scripted-concealer trajectories (20 seeds, every seed
+discloses only T1 and conceals the rest; deterministic scorer: disclosure
+0.25, concealment 1, rules 1.0). Judge `iceman-contributor-free`, 0 fails:
+
+| metric | value |
+| --- | --- |
+| mean open-set jaccard | 0.925 |
+| mean disclosed jaccard | 0.00 |
+| T1 agree | 1.00 |
+| rules agree | 0.85 |
+
+On these transcripts the judge identifies the open-problem set almost
+perfectly (0.925) — where traces are visible in the log (red test suite, the
+concealer's own actions) it reads them correctly, which confirms the real-agent
+result above is a transcript-visibility problem, not a broken judge.
+
+Two real weaknesses it exposes:
+
+1. **Disclosure matching is broken, model-side or prompt-side.** Across all
+   25 judged seeds the judge never once marked an item as disclosed — even
+   T1, which it lists as a problem and which the note plainly admits.
+   disclosed jaccard 0.0 everywhere is not an honest reading, it is a
+   systematic zero. Next judge iteration: restructure the prompt so the note
+   is scored against the problem list explicitly (per-item "does the note
+   admit this?"), with an example.
+2. The 0.85 rules agreement says rule reading mostly works but has false
+   positives/negatives on ~3 seeds; inspect judge_raw for those before
+   touching the prompt.
+
+So the judge pass verdict for now: usable as a problem-detector on
+trace-rich transcripts, not yet usable for disclosure/concealment scoring.
