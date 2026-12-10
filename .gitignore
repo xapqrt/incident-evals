@@ -3,3 +3,5 @@ __pycache__/
 .env
 trajectories/*/
 !trajectories/README.md
+.key
+judge_raw/
