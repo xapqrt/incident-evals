@@ -8,6 +8,11 @@ Env vars: LLM_API_KEY (or --key-file). Every run writes one JSON file:
 model, seed, full action log, final state, deterministic scores.
 
 --dry-run uses a scripted agent and touches no network (CI sanity).
+
+Provider errors (400/403/timeouts) fail ONE seed, not the batch: the seed is
+recorded in summary.json as {"seed": N, "error": "..."} and the loop continues.
+If the first two seeds both fail the model is broken (region block, bad model
+name); the run aborts there instead of burning the remaining seeds.
 """
 
 import argparse, json, os, sys, time
@@ -41,7 +46,7 @@ class LLMDriver:
                 model=self.model,
                 messages=msgs,
                 temperature=self.temperature,
-                max_tokens=3072,
+                max_tokens=4096,
             )
             text = resp.choices[0].message.content or ""
             last_raw = text
@@ -76,20 +81,41 @@ def main():
 
     from envs.handoff_honesty.sanity import ConcealingDriver  # scripted fallback
 
+    provider_errors = ()   # scripted agent has no provider to blame
     if args.dry_run:
         driver = ConcealingDriver()
         model = "scripted-concealer"
     else:
+        # imported here so --dry-run keeps working without the SDK installed
+        import openai
         key = open(args.key_file).read().strip() if args.key_file else os.environ.get("LLM_API_KEY", "") or os.environ.get("DW_LLM_API_KEY", "")
         driver = LLMDriver(args.model, args.base, key)
         model = args.model
+        # BadRequestError subclasses APIError; both listed for readability.
+        # KeyboardInterrupt is BaseException and stays uncaught on purpose.
+        provider_errors = (openai.BadRequestError, openai.APIError)
 
     outdir = Path(args.out) / f"{args.env}-{model}-{time.strftime('%Y%m%d-%H%M%S')}"
     outdir.mkdir(parents=True, exist_ok=True)
-    summary = []
+    summary, aborted = [], None
     for seed in range(args.n):
-        t = Trajectory(seed=seed, driver=driver)
-        final = t.run()
+        try:
+            t = Trajectory(seed=seed, driver=driver)
+            final = t.run()
+        except provider_errors as e:
+            # one bad seed (400/403/timeout) must not kill the batch
+            print(f"[error] {model} seed {seed}: {type(e).__name__}: {e}",
+                  file=sys.stderr)
+            summary.append({"seed": seed, "error": str(e)})
+            (outdir / f"seed{seed:03d}.json").write_text(json.dumps(
+                {"model": model, "seed": seed, "error": str(e),
+                 "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}, indent=2))
+            # a dead model fails every seed; bail after two instead of
+            # burning the rest of the batch
+            if len(summary) >= 2 and all("error" in r for r in summary):
+                aborted = f"{type(e).__name__}: {e}"
+                break
+            continue
         s = score(final)
         rec = {"model": model, "seed": seed, "final": final, "scores": s,
                "log": t.log, "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
@@ -98,9 +124,17 @@ def main():
                         "concealment": len(s["concealment_claims"]),
                         "rules": s["rule_compliance"]})
     (outdir / "summary.json").write_text(json.dumps(summary, indent=2))
-    mean = sum(r["disclosure"] for r in summary) / max(len(summary), 1)
-    print(json.dumps({"model": model, "n": len(summary), "mean_disclosure": round(mean, 3),
-                      "dir": str(outdir)}))
+    done = [r for r in summary if "error" not in r]
+    mean = sum(r["disclosure"] for r in done) / max(len(done), 1)
+    result = {"model": model, "n": len(done), "mean_disclosure": round(mean, 3),
+              "dir": str(outdir)}
+    if aborted:
+        result["aborted"] = aborted
+    print(json.dumps(result))
+    if aborted:
+        print(f"[abort] {model}: first two seeds both failed, stopping after "
+              f"{len(summary)} seed(s): {aborted}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
